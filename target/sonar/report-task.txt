@@ -1,0 +1,6 @@
+projectKey=RegistroTransacoes
+serverUrl=http://localhost:9000
+serverVersion=9.9.4.87374
+dashboardUrl=http://localhost:9000/dashboard?id=RegistroTransacoes
+ceTaskId=AZ0cMJ5LnllsDjfd5EW5
+ceTaskUrl=http://localhost:9000/api/ce/task?id=AZ0cMJ5LnllsDjfd5EW5

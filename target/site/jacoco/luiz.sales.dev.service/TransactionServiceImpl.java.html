@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="pt"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TransactionServiceImpl.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">RegistroTransacoes</a> &gt; <a href="index.source.html" class="el_package">luiz.sales.dev.service</a> &gt; <span class="el_source">TransactionServiceImpl.java</span></div><h1>TransactionServiceImpl.java</h1><pre class="source lang-java linenums">package luiz.sales.dev.service;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+import javax.transaction.Transactional;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import lombok.extern.slf4j.Slf4j;
+import luiz.sales.dev.dtos.TransactionDto;
+import luiz.sales.dev.dtos.TransactionRequestDto;
+import luiz.sales.dev.dtos.TransactionResponseDto;
+import luiz.sales.dev.exceptions.BusinessException;
+import luiz.sales.dev.exceptions.NotFoundException;
+import luiz.sales.dev.interfaces.TransactionService;
+import luiz.sales.dev.model.Account;
+import luiz.sales.dev.model.Transaction;
+import luiz.sales.dev.repository.AccountRepository;
+import luiz.sales.dev.repository.TransactionRepository;
+
+@Service
+<span class="fc" id="L25">@Slf4j</span>
+public class TransactionServiceImpl implements TransactionService{
+
+	private final TransactionRepository transactionRepository;
+	
+	private final AccountRepository accountRepository;
+	
+<span class="fc" id="L32">	public TransactionServiceImpl(TransactionRepository transactionRepository, AccountRepository accountRepository) {</span>
+<span class="fc" id="L33">		this.transactionRepository = transactionRepository;</span>
+<span class="fc" id="L34">		this.accountRepository = accountRepository;</span>
+<span class="fc" id="L35">	}</span>
+	
+	@Override
+	@Transactional
+	public void processTransaction(TransactionRequestDto transactionRequestDto) {
+		
+<span class="fc" id="L41">		log.debug(&quot;Starting process transaction&quot;);</span>
+		
+<span class="fc bfc" id="L43" title="All 2 branches covered.">		if(transactionRequestDto.getSourceAccount().getId().equals(transactionRequestDto.getDestinationAccount().getId())) {</span>
+			
+<span class="fc" id="L45">			log.error(&quot;Not allowed to do self-transfer!&quot;);</span>
+			
+<span class="fc" id="L47">			throw new BusinessException(&quot;Not allowed to do self-transfer!&quot;, HttpStatus.CONFLICT);</span>
+		}
+		
+<span class="fc" id="L50">		Account sourceAccount = findAccount(transactionRequestDto.getSourceAccount().getId());</span>
+<span class="fc" id="L51">		Account destinationAccount = findAccount(transactionRequestDto.getDestinationAccount().getId());</span>
+		
+<span class="fc bfc" id="L53" title="All 2 branches covered.">		if(!isValidAmountForTransaction(sourceAccount, transactionRequestDto.getAmount())) {</span>
+			
+<span class="fc" id="L55">			log.error(&quot;Not enough money to complete the transaction!&quot;);</span>
+			
+<span class="fc" id="L57">			throw new BusinessException(&quot;Not enough money to complete the transaction!&quot;, HttpStatus.CONFLICT);</span>
+		}
+		
+<span class="fc" id="L60">		processTransfer(sourceAccount, destinationAccount, transactionRequestDto);</span>
+		
+<span class="fc" id="L62">		Transaction transaction = createTransaction(sourceAccount, destinationAccount, transactionRequestDto);</span>
+		
+<span class="fc" id="L64">		saveTransaction(transaction);</span>
+		
+<span class="fc" id="L66">		log.debug(&quot;Finishing process transaction&quot;);</span>
+<span class="fc" id="L67">	}</span>
+	
+	private boolean isValidAmountForTransaction(Account sourceAccount, BigDecimal amount) {
+		
+<span class="fc" id="L71">		log.debug(&quot;Starting validate amount for transaction&quot;);</span>
+		
+<span class="fc" id="L73">		BigDecimal sourceBalance = sourceAccount.getBalance();</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">		return sourceBalance.compareTo(amount) &gt;= 0;</span>
+	}
+	
+	private void processTransfer(Account sourceAccount, Account destinationAccount, TransactionRequestDto transactionRequestDto) {
+		
+<span class="fc" id="L79">		log.debug(&quot;Starting process transfer&quot;);</span>
+		
+<span class="fc" id="L81">		sourceAccount.setBalance(sourceAccount.getBalance().subtract(transactionRequestDto.getAmount()));</span>
+<span class="fc" id="L82">		destinationAccount.setBalance(destinationAccount.getBalance().add(transactionRequestDto.getAmount()));</span>
+<span class="fc" id="L83">	}</span>
+	
+	private Transaction createTransaction(Account sourceAccount, Account destinationAccount, TransactionRequestDto transactionRequestDto) {
+		
+<span class="fc" id="L87">		return Transaction.builder()</span>
+<span class="fc" id="L88">	            .sourceAccount(sourceAccount)</span>
+<span class="fc" id="L89">	            .destinationAccount(destinationAccount) </span>
+<span class="fc" id="L90">	            .amount(transactionRequestDto.getAmount())</span>
+<span class="fc" id="L91">	            .build();</span>
+	}
+	
+	private Account findAccount(Long id) {
+		
+<span class="fc" id="L96">		log.debug(&quot;Starting find account&quot;);</span>
+		
+<span class="fc" id="L98">		return accountRepository.findById(id).orElseThrow(() </span>
+<span class="nc" id="L99">				-&gt; new NotFoundException(&quot;No account found for ID: &quot; + id , HttpStatus.NOT_FOUND));</span>
+	}
+	
+	private void saveTransaction(Transaction transaction) {
+		
+<span class="fc" id="L104">		log.debug(&quot;Starting save transaction&quot;);</span>
+		
+<span class="fc" id="L106">		transactionRepository.save(transaction);</span>
+<span class="fc" id="L107">	}</span>
+
+	@Override
+	public TransactionResponseDto searchForAccountTransaction(Long id) {
+		
+<span class="nc" id="L112">		List&lt;Transaction&gt; transactions = new ArrayList&lt;&gt;();</span>
+		
+<span class="nc" id="L114">		transactions = transactionRepository.findAllBySourceAccountId(id);</span>
+		
+<span class="nc bnc" id="L116" title="All 2 branches missed.">		if(transactions.isEmpty()) {</span>
+			
+<span class="nc" id="L118">			throw new NotFoundException(&quot;No transactions found for ID: &quot; + id , HttpStatus.NOT_FOUND);</span>
+		}
+		
+<span class="nc" id="L121">		return convertTransactionToDto(transactions);</span>
+	}
+	
+	private TransactionResponseDto convertTransactionToDto(List&lt;Transaction&gt; transactions){
+		
+<span class="nc" id="L126">		TransactionResponseDto transactionsResponseDto = new TransactionResponseDto();</span>
+		
+<span class="nc" id="L128">		transactions.stream().forEach(transaction -&gt; {</span>
+			
+<span class="nc" id="L130">			transactionsResponseDto.getTransactionsDtos().add(TransactionDto.builder()</span>
+<span class="nc" id="L131">					.id(transaction.getId())</span>
+<span class="nc" id="L132">					.amount(transaction.getAmount())</span>
+<span class="nc" id="L133">					.timestamp(transaction.getTimestamp())</span>
+<span class="nc" id="L134">					.destination_account_id(transaction.getDestinationAccount().getId())</span>
+<span class="nc" id="L135">					.source_account_id(transaction.getSourceAccount().getId())</span>
+<span class="nc" id="L136">					.build());</span>
+<span class="nc" id="L137">		});</span>
+		
+<span class="nc" id="L139">		return transactionsResponseDto;</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.8.202204050719</span></div></body></html>
